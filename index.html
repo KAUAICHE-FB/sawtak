@@ -70,6 +70,14 @@ label{display:block;font-weight:600;margin-bottom:4px}
 .hexbtn{position:relative;z-index:1;width:86%;height:86%;padding:0;border-radius:0;background:linear-gradient(160deg,#6fcbff,var(--blue) 45%,#1797e3);color:#fff;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);display:grid;place-items:center;align-content:center;gap:4px}
 .hexbtn svg{width:40%;height:auto}
 .hexbtn span{font-size:16px}
+.roles{display:grid;gap:8px;justify-items:center;margin-top:6px}
+.roles span{font-weight:600}
+.rowc{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.rolebtn{border:1.5px solid var(--blue);background:#fff;color:var(--blue-d);border-radius:99px;min-height:46px;padding:0 22px;font-weight:600;font-size:16px}
+.rolebtn.on{background:var(--blue);color:#04263b}
+.roles.need span{color:var(--neg)}
+.roles.need .rolebtn{animation:nudge .35s 2}
+@keyframes nudge{50%{transform:translateX(-5px)}}
 .note{font-size:13px;color:var(--mute);max-width:32em;margin:0}
 .evpick{display:grid;gap:10px;width:100%;max-width:480px;margin-top:10px}
 .evpick a{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#fff;border:1.5px solid var(--line);border-radius:16px;padding:14px 18px;color:var(--ink);text-decoration:none;font-weight:600;text-align:start}
@@ -85,6 +93,7 @@ label{display:block;font-weight:600;margin-bottom:4px}
     <span class="tag" id="evDate">استبيان صوتي · دقيقتين تقريباً</span>
     <h1 id="evName"></h1>
     <p>بدل ما تعبّي خانات، تكلّم بحرية عن تجربتك. بيسألك المساعد أسئلة قصيرة، وبعدين يرتّب كلامك في ملخص تراجعه قبل الإرسال.</p>
+    <div class="roles hide" id="rolePick"><span id="roleQ">أنت مشارك كـ:</span><div class="rowc" id="roleBtns"></div></div>
     <div class="hexwrap"><button class="hexbtn" id="startVoice" aria-label="ابدأ المحادثة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>ابدأ</span></button></div>
     <button class="ghost" id="startText">أفضّل الكتابة</button>
     <div class="axes" id="introAxes"></div>
@@ -200,7 +209,7 @@ img.onerror = () => { img.classList.add('hide'); $('#wordmark').classList.remove
 const STAGES = ['s-load','s-intro','s-chat','s-review','s-done','s-bad','s-home'];
 const stage = id => STAGES.forEach(s => $('#'+s).classList.toggle('hide', s !== id));
 const eventId = new URLSearchParams(location.search).get('e') || '';
-let EV = null, convo = [], covered = new Set(), A = null, waiting = false;
+let EV = null, ROLE = '', convo = [], covered = new Set(), A = null, waiting = false;
 
 /* ---------- boot ---------- */
 (async () => {
@@ -216,12 +225,19 @@ let EV = null, convo = [], covered = new Set(), A = null, waiting = false;
   document.title = EV.name + ' | صوتك';
   $('#evName').textContent = EV.name;
   $('#evDate').textContent = (EV.date ? EV.date + ' · ' : '') + 'استبيان صوتي · دقيقتين تقريباً';
-  paintAxes(); showTts(); stage('s-intro');
+  paintAxes(); showTts(); paintRoles(); stage('s-intro');
   if (EV.tts) run('speak', greeting()).then(r => { greetAudio = r && r.audio || ''; }).catch(() => {});
  } catch (e) {
   $('#badT').textContent = 'تعذّر الاتصال'; $('#badP').textContent = 'تأكد من اتصالك بالإنترنت وحدّث الصفحة.'; stage('s-bad');
  }
 })();
+function paintRoles() {
+ const R = (EV && EV.roles) || [];
+ $('#rolePick').classList.toggle('hide', !R.length);
+ $('#roleBtns').innerHTML = R.map(r => `<button type="button" class="rolebtn${ROLE === r ? ' on' : ''}" data-r="${esc(r)}">${esc(r)}</button>`).join('');
+}
+$('#roleBtns').addEventListener('click', e => { const b = e.target.closest('.rolebtn'); if (!b) return; ROLE = b.dataset.r; $('#rolePick').classList.remove('need'); $('#roleQ').textContent = 'أنت مشارك كـ:'; paintRoles(); });
+function needRole() { if (EV && EV.roles && EV.roles.length && !ROLE) { const p = $('#rolePick'); p.classList.remove('need'); void p.offsetWidth; p.classList.add('need'); $('#roleQ').textContent = 'اختر فئتك أولاً:'; return true; } return false; }
 function paintAxes() { const h = (EV ? EV.axes : []).map(a => `<span class="chip${covered.has(a) ? ' on' : ''}">${esc(a)}</span>`).join(''); $('#introAxes').innerHTML = h; $('#chatAxes').innerHTML = h; }
 
 /* ---------- voice status ---------- */
@@ -311,8 +327,8 @@ function say(t, last, audio) {
 let greetAudio = '';
 function greeting() { return `أهلاً! كيف كانت تجربتك في «${EV.name}»؟ احكِ لي بحرية: وش عجبك، ووش ما عجبك؟`; }
 function begin() { stage('s-chat'); if (!convo.length) say(greeting(), false, greetAudio); }
-$('#startVoice').onclick = () => { unlockAudio(); voiceMode = !!SR && !$('#mic').classList.contains('hide'); begin(); };
-$('#startText').onclick = () => { voiceMode = false; speakOn = false; updTts(); begin(); $('#draft').focus(); };
+$('#startVoice').onclick = () => { if (needRole()) return; unlockAudio(); voiceMode = !!SR && !$('#mic').classList.contains('hide'); begin(); };
+$('#startText').onclick = () => { if (needRole()) return; voiceMode = false; speakOn = false; updTts(); begin(); $('#draft').focus(); };
 $('#send').onclick = () => { if (listening) { sendAfterStop = true; try { rec.stop(); } catch (e) {} return; } send(); };
 $('#draft').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer:fine)').matches) { e.preventDefault(); send(); } });
 
@@ -321,7 +337,7 @@ async function send() {
  bubble('me', t); convo.push({ r: 'me', t }); $('#draft').value = '';
  waiting = true; const w = bubble('ai wait', ''); if (voiceMode) vstate('think', 'يفكر…');
  let out;
- try { out = await run('followUp', EV.id, convo, [...covered]); }
+ try { out = await run('followUp', EV.id, convo, [...covered], ROLE); }
  catch (e) { out = { reply: 'تمام، كمّل لو عندك شي ثاني، أو اضغط «لخّص كلامي».', covered: [], done: false }; }
  w.remove(); waiting = false;
  (out.covered || []).forEach(a => { if (EV.axes.includes(a)) covered.add(a); }); paintAxes();
@@ -337,7 +353,7 @@ $('#toSum').onclick = async () => {
  const extra = $('#draft').value.trim(); if (extra) { convo.push({ r: 'me', t: extra }); bubble('me', extra); $('#draft').value = ''; }
  if (!convo.some(c => c.r === 'me')) { $('#live').textContent = 'قل شيئاً أولاً 🙂'; finished = false; return; }
  const b = $('#toSum'); b.disabled = true; b.textContent = 'جاري التحليل…';
- try { A = await run('analyze', EV.id, convo); } catch (e) { A = { summary: convo.filter(c => c.r === 'me').map(c => c.t).join(' '), sentiment: 'محايد', ratings: {}, positives: [], negatives: [], suggestions: [], quote: '' }; }
+ try { A = await run('analyze', EV.id, convo, ROLE); } catch (e) { A = { summary: convo.filter(c => c.r === 'me').map(c => c.t).join(' '), sentiment: 'محايد', ratings: {}, positives: [], negatives: [], suggestions: [], quote: '' }; }
  b.disabled = false; b.textContent = 'لخّص كلامي';
  fillReview(); stage('s-review'); scrollTo(0, 0);
 };
@@ -351,7 +367,7 @@ $('#back').onclick = () => { finished = false; stage('s-chat'); };
 $('#submit').onclick = async () => {
  $('#subErr').textContent = ''; const b = $('#submit'); b.disabled = true; b.textContent = 'جاري الإرسال…';
  const a = { summary: $('#rSum').value.trim(), sentiment: $('#rSent').value, ratings: A.ratings, positives: lines($('#rPos').value), negatives: lines($('#rNeg').value), suggestions: lines($('#rSug').value), quote: A.quote || '' };
- try { await run('submit', EV.id, convo, a); stage('s-done'); scrollTo(0, 0); }
+ try { await run('submit', EV.id, convo, a, ROLE); stage('s-done'); scrollTo(0, 0); }
  catch (e) { $('#subErr').textContent = 'تعذّر الإرسال: ' + errMsg(e); }
  b.disabled = false; b.textContent = 'اعتماد وإرسال';
 };
