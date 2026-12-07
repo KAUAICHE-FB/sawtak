@@ -330,7 +330,7 @@ function say(t, last, audio) {
  speak(t, () => { if (voiceMode && !last) startListen(); else if (voiceMode) vstate('', 'تمام! اضغط «لخّص كلامي» لمراجعة الملخص'); }, audio);
 }
 let greetAudio = '';
-function greeting() { return `أهلاً! كيف كانت تجربتك في «${EV.name}»؟ احكِ لي بحرية: وش عجبك، ووش ما عجبك؟`; }
+function greeting() { return `أهلاً بك! كيف كانت تجربتك في «${EV.name}»؟ حدّثني بحرية عمّا أعجبك وما لم يعجبك.`; }
 function begin() { stage('s-chat'); if (!convo.length) say(greeting(), false, greetAudio); }
 $('#startVoice').onclick = () => { if (needRole()) return; unlockAudio(); voiceMode = !!SR && !$('#mic').classList.contains('hide'); begin(); };
 $('#startText').onclick = () => { if (needRole()) return; voiceMode = false; speakOn = false; updTts(); begin(); $('#draft').focus(); };
@@ -343,11 +343,11 @@ async function send() {
  waiting = true; const w = bubble('ai wait', ''); if (voiceMode) vstate('think', 'يفكر…');
  let out;
  try { out = await run('followUp', EV.id, convo, [...covered], ROLE); }
- catch (e) { out = { reply: 'تمام، كمّل لو عندك شي ثاني، أو اضغط «لخّص كلامي».', covered: [], done: false }; }
+ catch (e) { out = { reply: 'حسناً، أكمل إن كان لديك المزيد، أو اضغط «لخّص كلامي».', covered: [], done: false }; }
  w.remove(); waiting = false;
  (out.covered || []).forEach(a => { if (EV.axes.includes(a)) covered.add(a); }); paintAxes();
  if (out.done) { finished = true; $('#toSum').classList.add('ready'); }
- say(out.reply || 'تمام، كمّل.', !!out.done, out.audio || '');
+ say(out.reply || 'حسناً، تفضّل بالمتابعة.', !!out.done, out.audio || '');
 }
 
 /* ---------- review ---------- */
