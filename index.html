@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>صوتك | KAU AIChE</title>
+<link rel="icon" href="logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: friendly student-club tone, clear and quick.
+   IDEA: the chapter's benzene hexagon becomes the microphone; the conversation runs beneath it.
+   PICTURE: a large sky-blue hexagon mic with listening rings on a faint hex lattice.
+   COLOUR and TYPE: KAU AIChE sky blue #42B7FD, ink black, white; Readex Pro (geometric like the logo).
+   LAYOUT: one centred column for attendees; organizer dashboard as cards and bars. */
+:root{--blue:#42b7fd;--blue-d:#0a86d1;--blue-s:#e8f6ff;--ink:#0b0d10;--mute:#5b6570;--line:#e3e8ee;--bg:#f7f9fb;--card:#fff;--pos:#16a06a;--neg:#e0533d;--mid:#9aa5b1;--warm:#ffb020}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:80px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Readex Pro",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{margin:0;line-height:1.2;text-wrap:balance}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:0 18px;font-weight:600}
+button:disabled{opacity:.55;cursor:default}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.pri{background:var(--ink);color:#fff}.blue{background:var(--blue);color:#04263b}.ghost{background:#fff;border:1.5px solid var(--line)}
+.hide{display:none!important}.muted{color:var(--mute)}.small{font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}
+textarea,input[type=text],input[type=password],input[type=date],select{width:100%;border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:10px 12px;font-size:16px;min-height:44px}
+textarea{resize:vertical}
+label{display:block;font-weight:600;margin-bottom:4px}
+.chip{display:inline-block;border:1.5px solid var(--line);border-radius:99px;padding:2px 12px;font-size:14px;background:#fff}
+.chip.on{border-color:var(--blue);background:var(--blue-s);color:var(--blue-d);font-weight:600}
+.chip.on::before{content:"✓ "}
+.axes{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grow{flex:1}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:#fff;border-bottom:1px solid var(--line);padding:10px max(4vw,16px);display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:5}
+.top img{height:46px;width:auto;display:block}
+.wordmark{display:flex;align-items:center;gap:8px;font-weight:700;direction:ltr}
+.wordmark b{font-size:22px;letter-spacing:.5px}.wordmark span{color:var(--blue);font-size:22px;font-weight:500}
+.top .app{margin-inline-start:auto;text-align:end;line-height:1.3}
+.top .app b{display:block;font-size:17px}
+.top .app span{font-size:12px;color:var(--mute)}
+</style>
+<header class="top">
+  <img id="logo" alt="KAU AIChE Student Chapter" src="logo.png">
+  <div class="wordmark hide" id="wordmark"><b>KAU</b><span>AIChE</span></div>
+  <div class="app"><b>صوتك</b><span id="appSub">استبيان صوتي</span></div>
+</header>
+
+<style>
+.hero{position:relative;background:
+  radial-gradient(120% 90% at 50% 0%,#fff 0%,var(--blue-s) 70%,#d7efff 100%);border-bottom:1px solid var(--line);overflow:hidden}
+.hero::before{content:"";position:absolute;inset:0;opacity:.35;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='97' viewBox='0 0 56 97'%3E%3Cpath d='M28 0l28 16v32L28 64 0 48V16zM28 64v33' fill='none' stroke='%2342b7fd' stroke-width='1'/%3E%3C/svg%3E");background-size:56px 97px;mask:linear-gradient(#000,transparent 85%)}
+.wrap{position:relative;max-width:720px;margin:0 auto;padding:clamp(22px,4vw,44px) max(4vw,16px) 36px}
+.intro{text-align:center;display:grid;gap:12px;justify-items:center}
+.tag{display:inline-block;background:#fff;border:1.5px solid var(--blue);color:var(--blue-d);padding:3px 12px;border-radius:99px;font-size:13px;font-weight:600}
+.intro h1{font-size:clamp(28px,6.5vw,46px)}
+.intro p{margin:0;max-width:34em}
+.hexwrap{position:relative;width:min(58vw,224px);aspect-ratio:1/1.1;margin:14px 0 4px;display:grid;place-items:center}
+.hexwrap::before,.hexwrap::after{content:"";position:absolute;inset:0;background:var(--blue);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);opacity:.22;animation:ring 2.6s ease-out infinite}
+.hexwrap::after{animation-delay:1.3s}
+@keyframes ring{from{transform:scale(.86);opacity:.35}to{transform:scale(1.22);opacity:0}}
+.hexbtn{position:relative;z-index:1;width:86%;height:86%;padding:0;border-radius:0;background:linear-gradient(160deg,#6fcbff,var(--blue) 45%,#1797e3);color:#fff;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);display:grid;place-items:center;align-content:center;gap:4px}
+.hexbtn svg{width:40%;height:auto}
+.hexbtn span{font-size:16px}
+.note{font-size:13px;color:var(--mute);max-width:32em;margin:0}
+.evpick{display:grid;gap:10px;width:100%;max-width:480px;margin-top:10px}
+.evpick a{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#fff;border:1.5px solid var(--line);border-radius:16px;padding:14px 18px;color:var(--ink);text-decoration:none;font-weight:600;text-align:start}
+.evpick a:hover,.evpick a:focus-visible{border-color:var(--blue);outline:none;box-shadow:0 0 0 3px var(--blue-s)}
+.evpick a span{font-size:13px;color:var(--mute);font-weight:400;white-space:nowrap}
+.state{text-align:center;display:grid;gap:10px;justify-items:center;padding:40px 0}
+.state .ic{width:84px;height:92px;background:var(--blue-s);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);display:grid;place-items:center;font-size:34px}
+</style>
+<main id="survey">
+ <section class="hero hide" id="s-intro">
+  <div class="wrap">
+   <div class="intro">
+    <span class="tag" id="evDate">استبيان صوتي · دقيقتين تقريباً</span>
+    <h1 id="evName"></h1>
+    <p>بدل ما تعبّي خانات، تكلّم بحرية عن تجربتك. بيسألك المساعد أسئلة قصيرة، وبعدين يرتّب كلامك في ملخص تراجعه قبل الإرسال.</p>
+    <div class="hexwrap"><button class="hexbtn" id="startVoice" aria-label="ابدأ المحادثة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>ابدأ</span></button></div>
+    <button class="ghost" id="startText">أفضّل الكتابة</button>
+    <div class="axes" id="introAxes"></div>
+    <p class="note">لا يُحفظ أي تسجيل صوتي. يُحفظ فقط النص الذي تراجعه وتعتمده، بدون اسمك.</p>
+   </div>
+  </div>
+ </section>
+
+<style>
+.chat{display:flex;flex-direction:column;gap:10px;padding-bottom:12px}
+.b{max-width:86%;padding:10px 14px;border-radius:18px;white-space:pre-wrap}
+.b.ai{align-self:flex-start;background:#fff;border:1px solid var(--line);border-start-start-radius:6px}
+.b.me{align-self:flex-end;background:var(--ink);color:#fff;border-start-end-radius:6px}
+.b.wait{color:var(--mute)}.b.wait::after{content:"…";animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.2}}
+.comp{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:12px 0 calc(12px + env(safe-area-inset-bottom));display:grid;gap:8px}
+.comp .axes{justify-content:flex-start}
+.live{min-height:1.3em;font-size:14px;color:var(--blue-d)}
+.vstate{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--blue-d);min-height:24px}
+.vstate i{width:10px;height:10px;border-radius:50%;background:var(--blue);flex:none}
+.vstate.listen i{background:var(--neg);animation:blink 1s infinite}
+.vstate.think i{background:var(--warm);animation:blink .6s infinite}
+.vstate.off{display:none}
+.mic{width:58px;height:64px;padding:0;border-radius:0;background:var(--blue);color:#fff;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);display:grid;place-items:center;flex:none}
+.mic svg{width:24px;height:24px}
+.mic.rec{background:var(--neg);animation:pulse 1.1s ease-in-out infinite}
+@keyframes pulse{50%{transform:scale(1.08)}}
+.sumBtn{background:var(--blue-s);color:var(--blue-d)}
+.sumBtn.ready{background:var(--blue);color:#04263b}
+.tts{background:none;border:1.5px solid var(--line);font-weight:500;font-size:14px;min-height:38px}
+</style>
+ <section class="wrap hide" id="s-chat">
+  <div class="chat" id="chat" aria-live="polite"></div>
+  <div class="comp">
+   <div class="vstate off" id="vstate"><i></i><span></span></div>
+   <div class="axes" id="chatAxes"></div>
+   <textarea id="draft" rows="2" placeholder="اكتب هنا، أو اضغط المايك وتكلّم…"></textarea>
+   <div class="live" id="live"></div>
+   <div class="row">
+    <button class="mic" id="mic" aria-label="تسجيل"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+    <button class="pri" id="send">إرسال</button>
+    <span class="grow"></span>
+    <button class="sumBtn" id="toSum">لخّص كلامي</button>
+   </div>
+   <div class="row"><button class="tts hide" id="ttsT"></button><span class="small muted" id="micHint"></span></div>
+  </div>
+ </section>
+
+<style>
+.rev{display:grid;gap:14px}
+.rate{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+.stars{display:flex;flex:none}
+.stars button{min-height:40px;min-width:34px;padding:0;background:none;font-size:24px;color:#d5dce3;border-radius:8px}
+.stars button.on{color:var(--warm)}
+.na{font-size:13px;color:var(--mute)}
+.lp{color:var(--pos)}.ln{color:var(--neg)}
+.err{color:var(--neg);font-size:14px;margin:0}
+</style>
+ <section class="wrap hide" id="s-review">
+  <div class="rev">
+   <div><span class="tag">راجع قبل الإرسال</span><h2 style="font-size:28px;margin-top:8px">هذا اللي فهمته من كلامك</h2><p class="muted" style="margin:4px 0 0">عدّل أي شي ما يمثّلك، بعدها اعتمده.</p></div>
+   <div class="card"><label for="rSum">الملخص</label><textarea id="rSum" rows="4"></textarea></div>
+   <div class="card"><label>التقييم لكل محور</label><div id="rRates"></div></div>
+   <div class="card rev">
+    <div><label class="lp" for="rPos">أعجبني</label><textarea id="rPos" rows="3"></textarea></div>
+    <div><label class="ln" for="rNeg">ما أعجبني</label><textarea id="rNeg" rows="3"></textarea></div>
+    <div><label for="rSug">اقتراحاتي</label><textarea id="rSug" rows="3"></textarea></div>
+    <div class="row"><label for="rSent" style="margin:0">الانطباع العام</label><select id="rSent" style="width:auto"><option>إيجابي</option><option>محايد</option><option>سلبي</option></select></div>
+    <p class="small muted" style="margin:0">نقطة واحدة في كل سطر.</p>
+   </div>
+   <div class="row"><button class="pri grow" id="submit">اعتماد وإرسال</button><button class="ghost" id="back">أكمل الكلام</button></div>
+   <p class="err" id="subErr"></p>
+  </div>
+ </section>
+
+ <section class="wrap hide" id="s-done"><div class="state">
+  <div class="ic">✓</div><h1>وصل رأيك، شكراً!</h1><p class="muted" style="margin:0">ملاحظاتك تساعد نادي KAU AIChE يطوّر فعالياته الجاية.</p>
+ </div></section>
+
+ <section class="hero hide" id="s-home"><div class="wrap"><div class="intro">
+  <span class="tag">استبيانات KAU AIChE</span>
+  <h1>شاركنا رأيك في فعالياتنا</h1>
+  <p>اختر الفعالية اللي حضرتها، وتكلّم عن تجربتك في دقيقتين.</p>
+  <div class="evpick" id="evPick"></div>
+ </div></div></section>
+
+ <section class="wrap" id="s-load"><div class="state"><div class="ic">…</div><p class="muted" style="margin:0">جاري التحميل…</p></div></section>
+
+ <section class="wrap hide" id="s-bad"><div class="state">
+  <div class="ic">؟</div><h1 id="badT">الرابط غير صحيح</h1><p class="muted" id="badP" style="margin:0">تأكد من الرابط اللي وصلك من النادي.</p>
+ </div></section>
+</main>
+
+
+<style>
+.foot{text-align:center;font-size:13px;color:var(--mute);padding:24px 16px 32px;border-top:1px solid var(--line);background:#fff}
+.foot b{color:var(--ink)}.foot span{color:var(--blue-d)}
+</style>
+<footer class="foot"><b>KAU</b> <span>AIChE</span> Student Chapter · منصة «صوتك» للتغذية الراجعة</footer>
+
+<script>
+{
+const API = 'https://script.google.com/macros/s/AKfycbwAC_4GkMvIu_Q_yVu0tD4Cbs3GGWGmvXIZ57aB-bz3flW-Debm8HLLePOqm9wNhVfzkg/exec';
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const lines = s => s.split('\n').map(x => x.replace(/^[•\-\s]+/, '').trim()).filter(Boolean);
+const run = (fn, ...args) => fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn, args }) })
+  .then(r => r.json()).then(j => { if (!j.ok) throw new Error(j.error || 'خطأ'); return j.data; });
+const errMsg = e => String(e && e.message || e);
+const img = $('#logo');
+img.onerror = () => { img.classList.add('hide'); $('#wordmark').classList.remove('hide'); };
+
+const STAGES = ['s-load','s-intro','s-chat','s-review','s-done','s-bad','s-home'];
+const stage = id => STAGES.forEach(s => $('#'+s).classList.toggle('hide', s !== id));
+const eventId = new URLSearchParams(location.search).get('e') || '';
+let EV = null, convo = [], covered = new Set(), A = null, waiting = false;
+
+/* ---------- boot ---------- */
+(async () => {
+ try {
+  if (!eventId) {
+   const L = await run('events');
+   $('#evPick').innerHTML = L.length ? L.slice().reverse().map(e => `<a href="?e=${encodeURIComponent(e.id)}">${esc(e.name)}<span>${esc(e.date || '')}</span></a>`).join('') : '<p class="muted" style="margin:0">لا توجد استبيانات مفتوحة حالياً.</p>';
+   stage('s-home'); return;
+  }
+  EV = await run('event', eventId);
+  if (!EV) { stage('s-bad'); return; }
+  if (!EV.open) { $('#badT').textContent = 'هذا الاستبيان مغلق'; $('#badP').textContent = 'انتهت فترة استقبال الردود على «' + EV.name + '». شكراً لاهتمامك.'; stage('s-bad'); return; }
+  document.title = EV.name + ' | صوتك';
+  $('#evName').textContent = EV.name;
+  $('#evDate').textContent = (EV.date ? EV.date + ' · ' : '') + 'استبيان صوتي · دقيقتين تقريباً';
+  paintAxes(); stage('s-intro');
+ } catch (e) {
+  $('#badT').textContent = 'تعذّر الاتصال'; $('#badP').textContent = 'تأكد من اتصالك بالإنترنت وحدّث الصفحة.'; stage('s-bad');
+ }
+})();
+function paintAxes() { const h = (EV ? EV.axes : []).map(a => `<span class="chip${covered.has(a) ? ' on' : ''}">${esc(a)}</span>`).join(''); $('#introAxes').innerHTML = h; $('#chatAxes').innerHTML = h; }
+
+/* ---------- voice status ---------- */
+function vstate(kind, text) { const v = $('#vstate'); v.className = 'vstate ' + (kind || 'off'); v.querySelector('span').textContent = text || ''; }
+
+/* ---------- speech synthesis ---------- */
+const synth = window.speechSynthesis;
+let voice = null, speakOn = true;
+function pickVoice() { try { const v = synth.getVoices(); voice = v.find(x => /^ar[-_]SA/i.test(x.lang)) || v.find(x => /^ar/i.test(x.lang)) || null; } catch (e) { voice = null; } $('#ttsT').classList.toggle('hide', !voice); }
+if (synth) { pickVoice(); try { synth.onvoiceschanged = pickVoice; } catch (e) {} }
+function updTts() { $('#ttsT').textContent = speakOn ? '🔊 قراءة الأسئلة: مفعّلة' : '🔈 قراءة الأسئلة: متوقفة'; }
+updTts();
+$('#ttsT').onclick = () => { speakOn = !speakOn; if (!speakOn && synth) synth.cancel(); updTts(); };
+function speak(t, then) {
+ if (!speakOn || !voice || !synth) { then && then(); return; }
+ try {
+  synth.cancel();
+  const u = new SpeechSynthesisUtterance(t); u.voice = voice; u.lang = voice.lang; u.rate = 1.05;
+  let done = false; const fin = () => { if (!done) { done = true; then && then(); } };
+  u.onend = fin; u.onerror = fin;
+  vstate('speak', 'المساعد يتكلم…');
+  synth.speak(u);
+  setTimeout(fin, Math.min(20000, 1500 + t.length * 110));
+ } catch (e) { then && then(); }
+}
+
+/* ---------- speech recognition (hands-free) ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, lastUser = false, listening = false, voiceMode = false, sendAfterStop = false, silenceT = null, finished = false;
+function micOff(msg) { $('#mic').classList.add('hide'); voiceMode = false; vstate(); $('#micHint').textContent = msg || 'متصفحك ما يدعم التسجيل هنا. استخدم زر المايك 🎤 في لوحة مفاتيح جوالك.'; }
+if (!SR) micOff();
+function setListen(on) {
+ listening = on; $('#mic').classList.toggle('rec', on); $('#mic').setAttribute('aria-label', on ? 'إيقاف وإرسال' : 'تسجيل');
+ if (on) vstate('listen', 'أسمعك… تكلّم، وإذا سكتّ ثانيتين يرسل تلقائياً');
+}
+function armSilence() { clearTimeout(silenceT); silenceT = setTimeout(() => { if (listening && $('#draft').value.trim()) { sendAfterStop = true; try { rec.stop(); } catch (e) {} } }, 2300); }
+function startListen(user) {
+ if (!SR || listening || waiting || finished) return;
+ lastUser = !!user;
+ if (synth) synth.cancel();
+ rec = new SR(); rec.lang = 'ar-SA'; rec.interimResults = true; rec.continuous = true;
+ rec.onresult = ev => {
+  let interim = '';
+  for (let i = ev.resultIndex; i < ev.results.length; i++) { const r = ev.results[i]; if (r.isFinal) { const d = $('#draft'); d.value = (d.value ? d.value + ' ' : '') + r[0].transcript.trim(); } else interim += r[0].transcript; }
+  $('#live').textContent = interim; armSilence();
+ };
+ rec.onerror = ev => {
+  if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed' || ev.error === 'audio-capture') {
+   if (lastUser) micOff('ما سمحت للمتصفح باستخدام المايك. فعّله من إعدادات المتصفح، أو استخدم مايك لوحة المفاتيح.');
+   else vstate('', 'اضغط المايك وتكلّم');
+  }
+ };
+ rec.onend = () => {
+  clearTimeout(silenceT); setListen(false); $('#live').textContent = '';
+  if (sendAfterStop) { sendAfterStop = false; send(); }
+  else if (voiceMode && !waiting) vstate('', 'اضغط المايك عشان تكمّل كلامك');
+ };
+ try { rec.start(); setListen(true); } catch (e) { micOff(); }
+}
+$('#mic').onclick = () => {
+ if (!SR) return;
+ if (listening) { sendAfterStop = true; try { rec.stop(); } catch (e) {} return; }
+ voiceMode = true; startListen(true);
+};
+
+/* ---------- conversation ---------- */
+function bubble(role, text) { const d = document.createElement('div'); d.className = 'b ' + role; d.textContent = text; $('#chat').append(d); d.scrollIntoView({ block: 'end', behavior: 'smooth' }); return d; }
+function say(t, last) {
+ bubble('ai', t); convo.push({ r: 'ai', t });
+ speak(t, () => { if (voiceMode && !last) startListen(); else if (voiceMode) vstate('', 'تمام! اضغط «لخّص كلامي» لمراجعة الملخص'); });
+}
+function begin() { stage('s-chat'); if (!convo.length) say(`أهلاً! كيف كانت تجربتك في «${EV.name}»؟ احكِ لي بحرية: وش عجبك، ووش ما عجبك؟`); }
+$('#startVoice').onclick = () => { voiceMode = !!SR && !$('#mic').classList.contains('hide'); begin(); };
+$('#startText').onclick = () => { voiceMode = false; speakOn = false; updTts(); begin(); $('#draft').focus(); };
+$('#send').onclick = () => { if (listening) { sendAfterStop = true; try { rec.stop(); } catch (e) {} return; } send(); };
+$('#draft').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer:fine)').matches) { e.preventDefault(); send(); } });
+
+async function send() {
+ const t = $('#draft').value.trim(); if (!t || waiting) return;
+ bubble('me', t); convo.push({ r: 'me', t }); $('#draft').value = '';
+ waiting = true; const w = bubble('ai wait', ''); if (voiceMode) vstate('think', 'يفكر…');
+ let out;
+ try { out = await run('followUp', EV.id, convo, [...covered]); }
+ catch (e) { out = { reply: 'تمام، كمّل لو عندك شي ثاني، أو اضغط «لخّص كلامي».', covered: [], done: false }; }
+ w.remove(); waiting = false;
+ (out.covered || []).forEach(a => { if (EV.axes.includes(a)) covered.add(a); }); paintAxes();
+ if (out.done) { finished = true; $('#toSum').classList.add('ready'); }
+ say(out.reply || 'تمام، كمّل.', !!out.done);
+}
+
+/* ---------- review ---------- */
+$('#toSum').onclick = async () => {
+ finished = true; voiceMode = false; vstate();
+ if (listening) { sendAfterStop = false; try { rec.stop(); } catch (e) {} }
+ if (synth) synth.cancel();
+ const extra = $('#draft').value.trim(); if (extra) { convo.push({ r: 'me', t: extra }); bubble('me', extra); $('#draft').value = ''; }
+ if (!convo.some(c => c.r === 'me')) { $('#live').textContent = 'قل شيئاً أولاً 🙂'; finished = false; return; }
+ const b = $('#toSum'); b.disabled = true; b.textContent = 'جاري التحليل…';
+ try { A = await run('analyze', EV.id, convo); } catch (e) { A = { summary: convo.filter(c => c.r === 'me').map(c => c.t).join(' '), sentiment: 'محايد', ratings: {}, positives: [], negatives: [], suggestions: [], quote: '' }; }
+ b.disabled = false; b.textContent = 'لخّص كلامي';
+ fillReview(); stage('s-review'); scrollTo(0, 0);
+};
+function fillReview() {
+ $('#rSum').value = A.summary || ''; $('#rPos').value = (A.positives || []).join('\n'); $('#rNeg').value = (A.negatives || []).join('\n'); $('#rSug').value = (A.suggestions || []).join('\n');
+ $('#rSent').value = ['إيجابي','محايد','سلبي'].includes(A.sentiment) ? A.sentiment : 'محايد'; A.ratings = A.ratings || {}; paintRates();
+}
+function paintRates() { $('#rRates').innerHTML = EV.axes.map((a, i) => { const v = A.ratings[a]; return `<div class="rate"><span>${esc(a)}${v ? '' : ' <span class="na">· لم يُذكر</span>'}</span><span class="stars">${[1,2,3,4,5].map(n => `<button type="button" data-a="${i}" data-n="${n}" class="${v >= n ? 'on' : ''}" aria-label="${n} من 5">★</button>`).join('')}</span></div>`; }).join(''); }
+$('#rRates').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const a = EV.axes[+b.dataset.a], n = +b.dataset.n; A.ratings[a] = A.ratings[a] === n ? null : n; paintRates(); });
+$('#back').onclick = () => { finished = false; stage('s-chat'); };
+$('#submit').onclick = async () => {
+ $('#subErr').textContent = ''; const b = $('#submit'); b.disabled = true; b.textContent = 'جاري الإرسال…';
+ const a = { summary: $('#rSum').value.trim(), sentiment: $('#rSent').value, ratings: A.ratings, positives: lines($('#rPos').value), negatives: lines($('#rNeg').value), suggestions: lines($('#rSug').value), quote: A.quote || '' };
+ try { await run('submit', EV.id, convo, a); stage('s-done'); scrollTo(0, 0); }
+ catch (e) { $('#subErr').textContent = 'تعذّر الإرسال: ' + errMsg(e); }
+ b.disabled = false; b.textContent = 'اعتماد وإرسال';
+};
+}
+
+</script>
+</body>
+</html>
