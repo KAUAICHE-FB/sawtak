@@ -279,57 +279,55 @@ async function speak(t, then, audio) {
  } catch (e) { then && then(); }
 }
 
-/* ---------- speech recognition (hands-free) ---------- */
+/* ---------- speech recognition (tap to start, tap again to send) ---------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null, lastUser = false, listening = false, voiceMode = false, sendAfterStop = false, silenceT = null, finished = false;
-function micOff(msg) { $('#mic').classList.add('hide'); voiceMode = false; vstate(); $('#micHint').textContent = msg || 'متصفحك ما يدعم التسجيل هنا. استخدم زر المايك 🎤 في لوحة مفاتيح جوالك.'; }
+let rec = null, listening = false, wantListen = false, voiceMode = false, sendAfterStop = false, finished = false;
+const IDLE_HINT = 'اضغط المايك وتكلّم، واضغطه مرة ثانية إذا خلصت';
+function micOff(msg) { $('#mic').classList.add('hide'); voiceMode = false; wantListen = false; vstate(); $('#micHint').textContent = msg || 'متصفحك ما يدعم التسجيل هنا. استخدم زر المايك 🎤 في لوحة مفاتيح جوالك.'; }
 if (!SR) micOff();
 function setListen(on) {
- listening = on; $('#mic').classList.toggle('rec', on); $('#mic').setAttribute('aria-label', on ? 'إيقاف وإرسال' : 'تسجيل');
- if (on) vstate('listen', 'أسمعك… تكلّم، وإذا سكتّ ثانيتين يرسل تلقائياً');
+ listening = on; $('#mic').classList.toggle('rec', on); $('#mic').setAttribute('aria-label', on ? 'إيقاف وإرسال' : 'ابدأ التسجيل');
+ if (on) vstate('listen', 'أسمعك… اضغط المايك مرة ثانية لما تخلص');
 }
-function armSilence() { clearTimeout(silenceT); silenceT = setTimeout(() => { if (listening && $('#draft').value.trim()) { sendAfterStop = true; try { rec.stop(); } catch (e) {} } }, 2300); }
-function startListen(user) {
- if (!SR || listening || waiting || finished) return;
- lastUser = !!user;
+function startListen() {
+ if (!SR || listening || waiting) return;
  stopSpeaking();
  rec = new SR(); rec.lang = 'ar-SA'; rec.interimResults = true; rec.continuous = true;
  rec.onresult = ev => {
   let interim = '';
   for (let i = ev.resultIndex; i < ev.results.length; i++) { const r = ev.results[i]; if (r.isFinal) { const d = $('#draft'); d.value = (d.value ? d.value + ' ' : '') + r[0].transcript.trim(); } else interim += r[0].transcript; }
-  $('#live').textContent = interim; armSilence();
+  $('#live').textContent = interim;
  };
  rec.onerror = ev => {
-  if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed' || ev.error === 'audio-capture') {
-   if (lastUser) micOff('ما سمحت للمتصفح باستخدام المايك. فعّله من إعدادات المتصفح، أو استخدم مايك لوحة المفاتيح.');
-   else vstate('', 'اضغط المايك وتكلّم');
-  }
+  if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed' || ev.error === 'audio-capture') micOff('ما سمحت للمتصفح باستخدام المايك. فعّله من إعدادات المتصفح، أو استخدم مايك لوحة المفاتيح.');
  };
  rec.onend = () => {
-  clearTimeout(silenceT); setListen(false); $('#live').textContent = '';
-  if (sendAfterStop) { sendAfterStop = false; send(); }
-  else if (voiceMode && !waiting) vstate('', 'اضغط المايك عشان تكمّل كلامك');
+  $('#live').textContent = '';
+  if (sendAfterStop) { sendAfterStop = false; setListen(false); send(); return; }
+  // the browser can stop on its own after a long pause: keep listening until the person taps again
+  if (wantListen) { try { rec.start(); return; } catch (e) {} }
+  setListen(false); if (voiceMode && !waiting) vstate('', IDLE_HINT);
  };
  try { rec.start(); setListen(true); } catch (e) { micOff(); }
 }
 $('#mic').onclick = () => {
- if (!SR) return;
- if (listening) { sendAfterStop = true; try { rec.stop(); } catch (e) {} return; }
- voiceMode = true; startListen(true);
+ if (!SR || waiting) return;
+ if (listening) { wantListen = false; sendAfterStop = true; try { rec.stop(); } catch (e) {} return; }
+ voiceMode = true; wantListen = true; startListen();
 };
 
 /* ---------- conversation ---------- */
 function bubble(role, text) { const d = document.createElement('div'); d.className = 'b ' + role; d.textContent = text; $('#chat').append(d); d.scrollIntoView({ block: 'end', behavior: 'smooth' }); return d; }
 function say(t, last, audio) {
  bubble('ai', t); convo.push({ r: 'ai', t });
- speak(t, () => { if (voiceMode && !last) startListen(); else if (voiceMode) vstate('', 'تمام! اضغط «لخّص كلامي» لمراجعة الملخص'); }, audio);
+ speak(t, () => { if (!voiceMode) return; vstate('', last ? 'تمام! اضغط «لخّص كلامي» لمراجعة الملخص، أو المايك لو تبي تضيف شي' : IDLE_HINT); }, audio);
 }
 let greetAudio = '';
 function greeting() { return `أهلاً! كيف كانت تجربتك في «${EV.name}»؟ احكِ لي بحرية: وش عجبك، ووش ما عجبك؟`; }
 function begin() { stage('s-chat'); if (!convo.length) say(greeting(), false, greetAudio); }
 $('#startVoice').onclick = () => { if (needRole()) return; unlockAudio(); voiceMode = !!SR && !$('#mic').classList.contains('hide'); begin(); };
 $('#startText').onclick = () => { if (needRole()) return; voiceMode = false; speakOn = false; updTts(); begin(); $('#draft').focus(); };
-$('#send').onclick = () => { if (listening) { sendAfterStop = true; try { rec.stop(); } catch (e) {} return; } send(); };
+$('#send').onclick = () => { if (listening) { wantListen = false; sendAfterStop = true; try { rec.stop(); } catch (e) {} return; } send(); };
 $('#draft').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer:fine)').matches) { e.preventDefault(); send(); } });
 
 async function send() {
@@ -348,7 +346,7 @@ async function send() {
 /* ---------- review ---------- */
 $('#toSum').onclick = async () => {
  finished = true; voiceMode = false; vstate();
- if (listening) { sendAfterStop = false; try { rec.stop(); } catch (e) {} }
+ wantListen = false; if (listening) { sendAfterStop = false; try { rec.stop(); } catch (e) {} }
  stopSpeaking();
  const extra = $('#draft').value.trim(); if (extra) { convo.push({ r: 'me', t: extra }); bubble('me', extra); $('#draft').value = ''; }
  if (!convo.some(c => c.r === 'me')) { $('#live').textContent = 'قل شيئاً أولاً 🙂'; finished = false; return; }
