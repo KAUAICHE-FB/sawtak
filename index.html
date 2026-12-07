@@ -216,7 +216,8 @@ let EV = null, convo = [], covered = new Set(), A = null, waiting = false;
   document.title = EV.name + ' | صوتك';
   $('#evName').textContent = EV.name;
   $('#evDate').textContent = (EV.date ? EV.date + ' · ' : '') + 'استبيان صوتي · دقيقتين تقريباً';
-  paintAxes(); stage('s-intro');
+  paintAxes(); showTts(); stage('s-intro');
+  if (EV.tts) run('speak', greeting()).then(r => { greetAudio = r && r.audio || ''; }).catch(() => {});
  } catch (e) {
   $('#badT').textContent = 'تعذّر الاتصال'; $('#badP').textContent = 'تأكد من اتصالك بالإنترنت وحدّث الصفحة.'; stage('s-bad');
  }
@@ -226,23 +227,38 @@ function paintAxes() { const h = (EV ? EV.axes : []).map(a => `<span class="chip
 /* ---------- voice status ---------- */
 function vstate(kind, text) { const v = $('#vstate'); v.className = 'vstate ' + (kind || 'off'); v.querySelector('span').textContent = text || ''; }
 
-/* ---------- speech synthesis ---------- */
+/* ---------- speech output: Azure neural voice from the server, nice browser voice as fallback ---------- */
 const synth = window.speechSynthesis;
-let voice = null, speakOn = true;
-function pickVoice() { try { const v = synth.getVoices(); voice = v.find(x => /^ar[-_]SA/i.test(x.lang)) || v.find(x => /^ar/i.test(x.lang)) || null; } catch (e) { voice = null; } $('#ttsT').classList.toggle('hide', !voice); }
+const player = new Audio();
+const SILENT = 'data:audio/mp3;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2LjEwMAAAAAAAAAAAAAAA//OEwAAAAAAAAAAAAEluZm8AAAAPAAAABwAAA2AAVVVVVVVVVVVVVVVVVVVxcXFxcXFxcXFxcXFxcY6Ojo6Ojo6Ojo6Ojo6Oqqqqqqqqqqqqqqqqqqqqx8fHx8fHx8fHx8fHx8fj4+Pj4+Pj4+Pj4+Pj4///////////////////AAAAAExhdmM2MC4zMQAAAAAAAAAAAAAAACQEIAAAAAAAAANgmVBi7QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//NExAAAAANIAAAAAExBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMu//NExFMAAANIAAAAADEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMu//NExKYAAANIAAAAADEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMu//NExKwAAANIAAAAADEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMu//NExKwAAANIAAAAADEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NExKwAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NExKwAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV';
+let unlocked = false, speakOn = true, voice = null;
+function unlockAudio() { if (unlocked) return; unlocked = true; try { player.src = SILENT; player.play().catch(() => {}); } catch (e) {} }
+const goodVoice = v => /natural|online|neural|google|enhanced|premium|siri/i.test(v.name);
+function pickVoice() { try { const v = synth.getVoices().filter(x => /^ar/i.test(x.lang)); voice = v.find(goodVoice) || null; } catch (e) { voice = null; } showTts(); }
 if (synth) { pickVoice(); try { synth.onvoiceschanged = pickVoice; } catch (e) {} }
+function canSpeak() { return !!(EV && EV.tts) || !!voice; }
+function showTts() { $('#ttsT').classList.toggle('hide', !canSpeak()); }
 function updTts() { $('#ttsT').textContent = speakOn ? '🔊 قراءة الأسئلة: مفعّلة' : '🔈 قراءة الأسئلة: متوقفة'; }
 updTts();
-$('#ttsT').onclick = () => { speakOn = !speakOn; if (!speakOn && synth) synth.cancel(); updTts(); };
-function speak(t, then) {
- if (!speakOn || !voice || !synth) { then && then(); return; }
+$('#ttsT').onclick = () => { speakOn = !speakOn; if (!speakOn) stopSpeaking(); updTts(); };
+function stopSpeaking() { try { player.pause(); } catch (e) {} try { synth && synth.cancel(); } catch (e) {} }
+function playAudio(b64, then) {
+ let done = false; const fin = () => { if (!done) { done = true; player.onended = player.onerror = null; then && then(); } };
+ player.onended = fin; player.onerror = fin;
+ player.src = 'data:audio/mp3;base64,' + b64;
+ vstate('speak', 'المساعد يتكلم…');
+ player.play().catch(fin);
+}
+async function speak(t, then, audio) {
+ if (!speakOn || !canSpeak()) { then && then(); return; }
+ if (!audio && EV && EV.tts) { try { audio = (await run('speak', t)).audio; } catch (e) { audio = ''; } }
+ if (audio) { playAudio(audio, then); return; }
+ if (!voice || !synth) { then && then(); return; }
  try {
   synth.cancel();
-  const u = new SpeechSynthesisUtterance(t); u.voice = voice; u.lang = voice.lang; u.rate = 1.05;
+  const u = new SpeechSynthesisUtterance(t); u.voice = voice; u.lang = voice.lang;
   let done = false; const fin = () => { if (!done) { done = true; then && then(); } };
-  u.onend = fin; u.onerror = fin;
-  vstate('speak', 'المساعد يتكلم…');
-  synth.speak(u);
+  u.onend = fin; u.onerror = fin; vstate('speak', 'المساعد يتكلم…'); synth.speak(u);
   setTimeout(fin, Math.min(20000, 1500 + t.length * 110));
  } catch (e) { then && then(); }
 }
@@ -260,7 +276,7 @@ function armSilence() { clearTimeout(silenceT); silenceT = setTimeout(() => { if
 function startListen(user) {
  if (!SR || listening || waiting || finished) return;
  lastUser = !!user;
- if (synth) synth.cancel();
+ stopSpeaking();
  rec = new SR(); rec.lang = 'ar-SA'; rec.interimResults = true; rec.continuous = true;
  rec.onresult = ev => {
   let interim = '';
@@ -288,12 +304,14 @@ $('#mic').onclick = () => {
 
 /* ---------- conversation ---------- */
 function bubble(role, text) { const d = document.createElement('div'); d.className = 'b ' + role; d.textContent = text; $('#chat').append(d); d.scrollIntoView({ block: 'end', behavior: 'smooth' }); return d; }
-function say(t, last) {
+function say(t, last, audio) {
  bubble('ai', t); convo.push({ r: 'ai', t });
- speak(t, () => { if (voiceMode && !last) startListen(); else if (voiceMode) vstate('', 'تمام! اضغط «لخّص كلامي» لمراجعة الملخص'); });
+ speak(t, () => { if (voiceMode && !last) startListen(); else if (voiceMode) vstate('', 'تمام! اضغط «لخّص كلامي» لمراجعة الملخص'); }, audio);
 }
-function begin() { stage('s-chat'); if (!convo.length) say(`أهلاً! كيف كانت تجربتك في «${EV.name}»؟ احكِ لي بحرية: وش عجبك، ووش ما عجبك؟`); }
-$('#startVoice').onclick = () => { voiceMode = !!SR && !$('#mic').classList.contains('hide'); begin(); };
+let greetAudio = '';
+function greeting() { return `أهلاً! كيف كانت تجربتك في «${EV.name}»؟ احكِ لي بحرية: وش عجبك، ووش ما عجبك؟`; }
+function begin() { stage('s-chat'); if (!convo.length) say(greeting(), false, greetAudio); }
+$('#startVoice').onclick = () => { unlockAudio(); voiceMode = !!SR && !$('#mic').classList.contains('hide'); begin(); };
 $('#startText').onclick = () => { voiceMode = false; speakOn = false; updTts(); begin(); $('#draft').focus(); };
 $('#send').onclick = () => { if (listening) { sendAfterStop = true; try { rec.stop(); } catch (e) {} return; } send(); };
 $('#draft').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer:fine)').matches) { e.preventDefault(); send(); } });
@@ -308,14 +326,14 @@ async function send() {
  w.remove(); waiting = false;
  (out.covered || []).forEach(a => { if (EV.axes.includes(a)) covered.add(a); }); paintAxes();
  if (out.done) { finished = true; $('#toSum').classList.add('ready'); }
- say(out.reply || 'تمام، كمّل.', !!out.done);
+ say(out.reply || 'تمام، كمّل.', !!out.done, out.audio || '');
 }
 
 /* ---------- review ---------- */
 $('#toSum').onclick = async () => {
  finished = true; voiceMode = false; vstate();
  if (listening) { sendAfterStop = false; try { rec.stop(); } catch (e) {} }
- if (synth) synth.cancel();
+ stopSpeaking();
  const extra = $('#draft').value.trim(); if (extra) { convo.push({ r: 'me', t: extra }); bubble('me', extra); $('#draft').value = ''; }
  if (!convo.some(c => c.r === 'me')) { $('#live').textContent = 'قل شيئاً أولاً 🙂'; finished = false; return; }
  const b = $('#toSum'); b.disabled = true; b.textContent = 'جاري التحليل…';
