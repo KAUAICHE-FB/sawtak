@@ -208,6 +208,9 @@ const lines = s => s.split('\n').map(x => x.replace(/^[•\-\s]+/, '').trim()).f
 const run = (fn, ...args) => fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn, args }) })
   .then(r => r.json()).then(j => { if (!j.ok) throw new Error(j.error || 'Error'); return j.data; });
 const errMsg = e => String(e && e.message || e);
+const DEBUG = /[?&]debug=1/.test(location.search);
+const T0 = Date.now();
+function dbg(m) { if (!DEBUG) return; const b = document.getElementById('dbg') || (() => { const d = document.createElement('pre'); d.id = 'dbg'; d.style.cssText = 'position:fixed;left:0;right:0;bottom:0;max-height:38vh;overflow:auto;margin:0;padding:6px 8px;background:#0b0d10e6;color:#9fe;font:11px/1.35 monospace;z-index:99;direction:ltr;text-align:left;white-space:pre-wrap'; document.body.append(d); d.textContent = navigator.userAgent + '\n'; return d; })(); b.textContent += ((Date.now() - T0) / 1000).toFixed(1) + ' ' + m + '\n'; b.scrollTop = 1e9; }
 const img = $('#logo');
 img.onerror = () => { img.classList.add('hide'); $('#wordmark').classList.remove('hide'); };
 
@@ -359,10 +362,10 @@ function playAudio(b64, then) {
  let done = false; const fin = () => { if (!done) { done = true; player.onended = player.onerror = null; then && then(); } };
  let guard = setTimeout(fin, 30000);
  player.onloadedmetadata = () => { if (isFinite(player.duration) && player.duration > 0) { clearTimeout(guard); guard = setTimeout(fin, player.duration * 1000 + 2500); } };
- player.onended = fin; player.onerror = fin;
+ player.onended = () => { dbg('audio ended'); fin(); }; player.onerror = () => { dbg('audio error'); fin(); };
  player.src = 'data:audio/mp3;base64,' + b64;
  vstate('speak', t('speaking'));
- player.play().catch(fin);
+ player.play().then(() => dbg('audio playing')).catch(e => { dbg('play rejected ' + e.name); fin(); });
 }
 async function speak(text, then, audio) {
  if (!speakOn || !canSpeak()) { then && then(); return; }
@@ -381,8 +384,8 @@ async function speak(text, then, audio) {
 /* ---------- speech recognition (hands-free: listens after each question, sends after 7 s of silence) ---------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const SILENCE_MS = 7000;
-let rec = null, lastUser = false, listening = false, wantListen = false, voiceMode = false, sendAfterStop = false, silenceT = null, finished = false, restarts = 0, heard = false;
-function askTap() { $('#mic').classList.add('tap'); vstate('', t('tapAnswer')); }
+let rec = null, lastUser = false, listening = false, wantListen = false, voiceMode = false, sendAfterStop = false, silenceT = null, finished = false, restarts = 0, heard = false, micWorked = false, startGuard = null;
+function askTap() { dbg('askTap'); $('#mic').classList.add('tap'); vstate('', t('tapAnswer')); }
 function micOff(msg) { $('#mic').classList.add('hide'); voiceMode = false; wantListen = false; vstate(); $('#micHint').textContent = msg || t('noSR'); }
 function setListen(on) {
  listening = on; $('#mic').classList.toggle('rec', on); if (on) $('#mic').classList.remove('tap'); $('#mic').setAttribute('aria-label', on ? t('micStop') : t('micAria'));
@@ -392,14 +395,22 @@ function armSilence() { clearTimeout(silenceT); silenceT = setTimeout(() => { if
 function startListen(user) {
  if (!SR || listening || waiting || finished) return;
  lastUser = !!user; wantListen = true; restarts = 0; heard = false;
- stopSpeaking();
- const r0 = rec = new SR(); rec.lang = LANG === 'en' ? 'en-US' : 'ar-SA'; rec.interimResults = true; rec.continuous = true;
+ stopSpeaking(); try { player.removeAttribute('src'); player.load(); } catch (e) {}
+ const r0 = rec = new SR();
+ let gotAudio = false;
+ r0.onaudiostart = () => { gotAudio = true; micWorked = true; dbg('SR audiostart'); };
+ r0.onstart = () => dbg('SR start');
+ r0.onspeechstart = () => dbg('SR speechstart');
+ // some phones accept start() but never open the mic: if it worked before and nothing arrives, ask for a tap
+ clearTimeout(startGuard);
+ if (micWorked) startGuard = setTimeout(() => { if (r0 === rec && !gotAudio && !heard) { dbg('mic silent -> reset'); dropRec(); askTap(); } }, 5000); rec.lang = LANG === 'en' ? 'en-US' : 'ar-SA'; rec.interimResults = true; rec.continuous = true;
  rec.onresult = ev => {
   let interim = '';
   for (let i = ev.resultIndex; i < ev.results.length; i++) { const r = ev.results[i]; if (r.isFinal) { const d = $('#draft'); d.value = (d.value ? d.value + ' ' : '') + r[0].transcript.trim(); } else interim += r[0].transcript; }
-  heard = true; restarts = 0; $('#live').textContent = interim; armSilence();
+  heard = true; restarts = 0; $('#live').textContent = interim; armSilence(); dbg('SR result');
  };
  rec.onerror = ev => {
+  dbg('SR error: ' + ev.error);
   if (r0 !== rec) return;
   if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed' || ev.error === 'audio-capture') {
    wantListen = false;
@@ -408,6 +419,7 @@ function startListen(user) {
   }
  };
  rec.onend = () => {
+  dbg('SR end (restarts ' + restarts + ')');
   if (r0 !== rec) return;
   $('#live').textContent = '';
   if (sendAfterStop) { clearTimeout(silenceT); sendAfterStop = false; setListen(false); send(); return; }
@@ -418,9 +430,10 @@ function startListen(user) {
   if ($('#draft').value.trim() && heard) { send(); return; }
   if (voiceMode && !waiting && !finished) askTap();
  };
- try { rec.start(); setListen(true); } catch (e) { setListen(false); if (lastUser) micOff(); else askTap(); }
+ dbg('SR.start() ' + (user ? 'tap' : 'auto') + ' lang=' + rec.lang);
+ try { rec.start(); setListen(true); } catch (e) { dbg('start threw ' + e.name); setListen(false); if (lastUser) micOff(); else askTap(); }
 }
-function dropRec() { if (!rec) return; const r = rec; rec = null; wantListen = false; clearTimeout(silenceT); try { r.onend = r.onerror = r.onresult = null; r.abort(); } catch (e) {} setListen(false); }
+function dropRec() { clearTimeout(startGuard); if (!rec) return; const r = rec; rec = null; wantListen = false; clearTimeout(silenceT); try { r.onend = r.onerror = r.onresult = null; r.abort(); } catch (e) {} setListen(false); }
 $('#mic').onclick = () => {
  if (!SR || waiting) return;
  if (listening && $('#draft').value.trim()) { wantListen = false; sendAfterStop = true; try { rec.stop(); } catch (e) {} return; }
@@ -432,7 +445,7 @@ $('#mic').onclick = () => {
 function bubble(role, text) { const d = document.createElement('div'); d.className = 'b ' + role; d.textContent = text; d.dir = 'auto'; $('#chat').append(d); d.scrollIntoView({ block: 'end', behavior: 'smooth' }); return d; }
 function say(text, last, audio) {
  bubble('ai', text); convo.push({ r: 'ai', t: text });
- speak(text, () => { if (voiceMode && !last) startListen(); else if (voiceMode) vstate('', t('doneTalk')); }, audio);
+ speak(text, () => { dbg('spoke, last=' + !!last); if (voiceMode && !last) setTimeout(() => startListen(), 350); else if (voiceMode) vstate('', t('doneTalk')); }, audio);
 }
 function begin() { stage('s-chat'); if (!convo.length) say(t('greet')(evName()), false, greetAudio); }
 $('#startVoice').onclick = () => { if (needRole()) return; unlockAudio(); voiceMode = !!SR && !$('#mic').classList.contains('hide'); begin(); };
