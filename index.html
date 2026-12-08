@@ -234,7 +234,7 @@ const T = {
   noSR: 'متصفحك ما يدعم التسجيل هنا. استخدم زر المايك 🎤 في لوحة مفاتيح جوالك.',
   listen: 'أسمعك… تكلّم براحتك، وإذا سكتّ 7 ثواني يرسل تلقائياً',
   denied: 'ما سمحت للمتصفح باستخدام المايك. فعّله من إعدادات المتصفح، أو استخدم مايك لوحة المفاتيح.',
-  tapMic: 'اضغط المايك وتكلّم', tapAnswer: 'دورك: اضغط المايك 🎤 وجاوب', tapMicCont: 'اضغط المايك عشان تكمّل كلامك', doneTalk: 'تمام! اضغط «لخّص كلامي» لمراجعة الملخص', think: 'يفكر…',
+  tapMic: 'اضغط المايك وتكلّم', tapAnswer: 'دورك: اضغط المايك 🎤 وجاوب', transcribing: 'أحوّل كلامك لنص…', notCaught: 'ما وضح الصوت، اضغط المايك 🎤 وأعد كلامك', tapMicCont: 'اضغط المايك عشان تكمّل كلامك', doneTalk: 'تمام! اضغط «لخّص كلامي» لمراجعة الملخص', think: 'يفكر…',
   greet: n => `أهلاً بك! كيف كانت تجربتك في «${n}»؟ حدّثني بحرية عمّا أعجبك وما لم يعجبك.`,
   fb1: 'حسناً، أكمل إن كان لديك المزيد، أو اضغط «لخّص كلامي».', fb2: 'حسناً، تفضّل بالمتابعة.',
   sayFirst: 'قل شيئاً أولاً 🙂', notSaid: '· لم يُذكر', of5: n => n + ' من 5', sendErr: 'تعذّر الإرسال: ', other: 'English', otherLang: 'en'
@@ -257,7 +257,7 @@ const T = {
   noSR: 'Your browser can’t record here. Use the 🎤 key on your phone’s keyboard instead.',
   listen: 'Listening… take your time. It sends after 7 seconds of silence.',
   denied: 'Microphone access was blocked. Allow it in your browser settings, or use your keyboard’s mic.',
-  tapMic: 'Tap the mic and speak', tapAnswer: 'Your turn: tap the mic 🎤 to answer', tapMicCont: 'Tap the mic to keep talking', doneTalk: 'Great! Tap “Summarize” to review your summary', think: 'Thinking…',
+  tapMic: 'Tap the mic and speak', tapAnswer: 'Your turn: tap the mic 🎤 to answer', transcribing: 'Turning your speech into text…', notCaught: 'I couldn’t catch that. Tap the mic 🎤 and try again', tapMicCont: 'Tap the mic to keep talking', doneTalk: 'Great! Tap “Summarize” to review your summary', think: 'Thinking…',
   greet: n => `Hi! How was your experience at “${n}”? Tell me freely what you liked and what you didn’t.`,
   fb1: 'Okay, add more if you like, or tap “Summarize”.', fb2: 'Okay, go on.',
   sayFirst: 'Say something first 🙂', notSaid: '· not mentioned', of5: n => n + ' of 5', sendErr: 'Couldn’t send: ', other: 'العربية', otherLang: 'ar'
@@ -281,7 +281,7 @@ function applyLang() {
  document.querySelectorAll('[data-ta]').forEach(el => { el.setAttribute('aria-label', t(el.dataset.ta)); });
  const lb = $('#langBtn'); lb.textContent = t('other'); lb.lang = t('otherLang');
  updTts(); setListen(listening);
- if (!SR) $('#micHint').textContent = t('noSR');
+ if (!SR && !useRec) $('#micHint').textContent = t('noSR');
  paintEvent();
 }
 function paintEvent() {
@@ -328,6 +328,10 @@ async function boot() {
   if (!EV) { showBad(t('badT'), t('badP')); return; }
   await loadEn();
   if (!EV.open) { showBad(t('closedT'), t('closedP')(evName())); return; }
+  useRec = MEDIA && !!EV.tts && (IOS || !SR || /[?&]rec=1/.test(location.search));
+  if (useRec) { $('#mic').classList.remove('hide'); $('#micHint').textContent = ''; }
+  else if (!SR) micOff();
+  dbg('mode ' + (useRec ? 'server-stt' : (SR ? 'webspeech' : 'none')) + (IOS ? ' ios' : ''));
   paintEvent(); showTts(); stage('s-intro'); prefetchGreeting();
  } catch (e) {
   showBad(t('netT'), t('netP'));
@@ -385,7 +389,68 @@ async function speak(text, then, audio) {
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const SILENCE_MS = 7000;
 let rec = null, lastUser = false, listening = false, wantListen = false, voiceMode = false, sendAfterStop = false, silenceT = null, finished = false, restarts = 0, heard = false, micWorked = false, startGuard = null;
-function askTap() { dbg('askTap'); $('#mic').classList.add('tap'); vstate('', t('tapAnswer')); }
+function askTap(msg) { dbg('askTap'); $('#mic').classList.add('tap'); vstate('', msg || t('tapAnswer')); }
+
+/* ---------- iPhone / no Web Speech: record the audio here and turn it into text on the server (Azure) ---------- */
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const MEDIA = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && (window.AudioContext || window.webkitAudioContext));
+let useRec = false, actx = null, recS = null;
+function ensureCtx() { try { if (!actx) { const C = window.AudioContext || window.webkitAudioContext; actx = new C(); } if (actx.state !== 'running') actx.resume().catch(() => {}); } catch (e) { dbg('ctx ' + e.name); } }
+async function recStart(user) {
+ if (recS || waiting || finished) return;
+ lastUser = !!user; stopSpeaking(); try { player.removeAttribute('src'); player.load(); } catch (e) {}
+ ensureCtx();
+ let stream;
+ dbg('rec start ' + (user ? 'tap' : 'auto'));
+ try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+ catch (e) { dbg('getUserMedia ' + e.name); if (user && e.name === 'NotAllowedError') micOff(t('denied')); else askTap(); return; }
+ if (actx.state !== 'running') { try { await actx.resume(); } catch (e) {} }
+ dbg('ctx ' + actx.state + ' ' + actx.sampleRate);
+ if (actx.state !== 'running') { stream.getTracks().forEach(x => x.stop()); askTap(); return; }
+ const src = actx.createMediaStreamSource(stream), proc = actx.createScriptProcessor(4096, 1, 1);
+ const S = { stream, src, proc, chunks: [], rate: actx.sampleRate, t0: Date.now(), last: 0, spoke: false, floor: 1, n: 0, max: 0 };
+ recS = S;
+ proc.onaudioprocess = e => {
+  if (recS !== S) return;
+  const d = e.inputBuffer.getChannelData(0); S.chunks.push(new Float32Array(d));
+  let sum = 0; for (let i = 0; i < d.length; i++) sum += d[i] * d[i];
+  const rms = Math.sqrt(sum / d.length), now = Date.now(); S.max = Math.max(S.max, rms);
+  if (S.n < 5) { S.floor = Math.min(S.floor, rms); S.n++; return; }
+  if (rms > Math.max(0.01, S.floor * 3)) { if (!S.spoke) dbg('voice'); S.spoke = true; S.last = now; }
+  if (S.spoke && now - S.last > SILENCE_MS) recStop(true);
+  else if (!S.spoke && now - S.t0 > 25000) recStop(true);
+  else if (now - S.t0 > 55000) recStop(true);
+ };
+ src.connect(proc); proc.connect(actx.destination);
+ setListen(true);
+}
+async function recStop(sendIt) {
+ const S = recS; if (!S) return; recS = null;
+ try { S.proc.onaudioprocess = null; S.proc.disconnect(); S.src.disconnect(); } catch (e) {}
+ S.stream.getTracks().forEach(x => x.stop());
+ setListen(false);
+ dbg('rec stop send=' + sendIt + ' spoke=' + S.spoke + ' max=' + S.max.toFixed(3) + ' secs=' + ((Date.now() - S.t0) / 1000).toFixed(1));
+ if (!sendIt) return;
+ if (!S.spoke && S.max < 0.006) { if (voiceMode && !finished) askTap(t('notCaught')); return; }
+ vstate('think', t('transcribing'));
+ let text = ''; waiting = true;
+ try { text = String((await run('stt', b64(encodeWav(S.chunks, S.rate)), LANG)).text || ''); } catch (e) { dbg('stt ' + errMsg(e)); }
+ waiting = false; dbg('stt -> ' + text.slice(0, 40));
+ if (!text.trim()) { askTap(t('notCaught')); return; }
+ const d = $('#draft'); d.value = (d.value ? d.value + ' ' : '') + text.trim(); send();
+}
+function encodeWav(chunks, rate) {
+ let len = 0; chunks.forEach(c => { len += c.length; });
+ const all = new Float32Array(len); let o = 0; chunks.forEach(c => { all.set(c, o); o += c.length; });
+ const ratio = rate / 16000, n = Math.floor(len / ratio), pcm = new Int16Array(n);
+ for (let i = 0; i < n; i++) { const s = Math.floor(i * ratio), e = Math.min(len, Math.floor((i + 1) * ratio)); let sum = 0; for (let k = s; k < e; k++) sum += all[k]; const v = Math.max(-1, Math.min(1, sum / Math.max(1, e - s))); pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff; }
+ const buf = new ArrayBuffer(44 + n * 2), dv = new DataView(buf), ws = (p, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(p + i, s.charCodeAt(i)); };
+ ws(0, 'RIFF'); dv.setUint32(4, 36 + n * 2, true); ws(8, 'WAVE'); ws(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+ dv.setUint32(24, 16000, true); dv.setUint32(28, 32000, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); ws(36, 'data'); dv.setUint32(40, n * 2, true);
+ new Int16Array(buf, 44).set(pcm);
+ return new Uint8Array(buf);
+}
+function b64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
 function micOff(msg) { $('#mic').classList.add('hide'); voiceMode = false; wantListen = false; vstate(); $('#micHint').textContent = msg || t('noSR'); }
 function setListen(on) {
  listening = on; $('#mic').classList.toggle('rec', on); if (on) $('#mic').classList.remove('tap'); $('#mic').setAttribute('aria-label', on ? t('micStop') : t('micAria'));
@@ -393,6 +458,7 @@ function setListen(on) {
 }
 function armSilence() { clearTimeout(silenceT); silenceT = setTimeout(() => { if (listening && $('#draft').value.trim()) { wantListen = false; sendAfterStop = true; try { rec.stop(); } catch (e) {} } }, SILENCE_MS); }
 function startListen(user) {
+ if (useRec) { recStart(user); return; }
  if (!SR || listening || waiting || finished) return;
  lastUser = !!user; wantListen = true; restarts = 0; heard = false;
  stopSpeaking(); try { player.removeAttribute('src'); player.load(); } catch (e) {}
@@ -435,6 +501,7 @@ function startListen(user) {
 }
 function dropRec() { clearTimeout(startGuard); if (!rec) return; const r = rec; rec = null; wantListen = false; clearTimeout(silenceT); try { r.onend = r.onerror = r.onresult = null; r.abort(); } catch (e) {} setListen(false); }
 $('#mic').onclick = () => {
+ if (useRec) { if (waiting) return; if (recS) { recStop(true); return; } unlockAudio(); ensureCtx(); voiceMode = true; finished = false; $('#mic').classList.remove('tap'); recStart(true); return; }
  if (!SR || waiting) return;
  if (listening && $('#draft').value.trim()) { wantListen = false; sendAfterStop = true; try { rec.stop(); } catch (e) {} return; }
  // nothing heard yet (or the mic got stuck): start a fresh recording from this tap
@@ -448,9 +515,9 @@ function say(text, last, audio) {
  speak(text, () => { dbg('spoke, last=' + !!last); if (voiceMode && !last) setTimeout(() => startListen(), 350); else if (voiceMode) vstate('', t('doneTalk')); }, audio);
 }
 function begin() { stage('s-chat'); if (!convo.length) say(t('greet')(evName()), false, greetAudio); }
-$('#startVoice').onclick = () => { if (needRole()) return; unlockAudio(); voiceMode = !!SR && !$('#mic').classList.contains('hide'); begin(); };
+$('#startVoice').onclick = () => { if (needRole()) return; unlockAudio(); if (useRec) ensureCtx(); voiceMode = (!!SR || useRec) && !$('#mic').classList.contains('hide'); begin(); };
 $('#startText').onclick = () => { if (needRole()) return; voiceMode = false; speakOn = false; updTts(); begin(); $('#draft').focus(); };
-$('#send').onclick = () => { if (listening) { wantListen = false; sendAfterStop = true; try { rec.stop(); } catch (e) {} return; } send(); };
+$('#send').onclick = () => { if (recS) { recStop(true); return; } if (listening) { wantListen = false; sendAfterStop = true; try { rec.stop(); } catch (e) {} return; } send(); };
 $('#draft').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer:fine)').matches) { e.preventDefault(); send(); } });
 
 async function send() {
@@ -469,7 +536,7 @@ async function send() {
 /* ---------- review ---------- */
 $('#toSum').onclick = async () => {
  finished = true; voiceMode = false; vstate();
- wantListen = false; if (listening) { sendAfterStop = false; try { rec.stop(); } catch (e) {} }
+ wantListen = false; if (recS) recStop(false); else if (listening) { sendAfterStop = false; try { rec.stop(); } catch (e) {} }
  stopSpeaking();
  const extra = $('#draft').value.trim(); if (extra) { convo.push({ r: 'me', t: extra }); bubble('me', extra); $('#draft').value = ''; }
  if (!convo.some(c => c.r === 'me')) { $('#live').textContent = t('sayFirst'); finished = false; return; }
@@ -495,7 +562,7 @@ $('#submit').onclick = async () => {
 
 /* ---------- start ---------- */
 if (synth) { pickVoice(); try { synth.onvoiceschanged = pickVoice; } catch (e) {} }
-if (!SR) micOff();
+if (!SR && !MEDIA) micOff();
 applyLang();
 boot();
 }
