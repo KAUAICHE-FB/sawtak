@@ -123,6 +123,8 @@ label{display:block;font-weight:600;margin-bottom:4px}
 .mic{width:58px;height:64px;padding:0;border-radius:0;background:var(--blue);color:#fff;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);display:grid;place-items:center;flex:none}
 .mic svg{width:24px;height:24px}
 .mic.rec{background:var(--neg);animation:pulse 1.1s ease-in-out infinite}
+.mic.tap{animation:tapme 1s ease-in-out infinite}
+@keyframes tapme{50%{transform:scale(1.12);filter:brightness(1.15)}}
 @keyframes pulse{50%{transform:scale(1.08)}}
 .sumBtn{background:var(--blue-s);color:var(--blue-d)}
 .sumBtn.ready{background:var(--blue);color:#04263b}
@@ -229,7 +231,7 @@ const T = {
   noSR: 'متصفحك ما يدعم التسجيل هنا. استخدم زر المايك 🎤 في لوحة مفاتيح جوالك.',
   listen: 'أسمعك… تكلّم براحتك، وإذا سكتّ 7 ثواني يرسل تلقائياً',
   denied: 'ما سمحت للمتصفح باستخدام المايك. فعّله من إعدادات المتصفح، أو استخدم مايك لوحة المفاتيح.',
-  tapMic: 'اضغط المايك وتكلّم', tapMicCont: 'اضغط المايك عشان تكمّل كلامك', doneTalk: 'تمام! اضغط «لخّص كلامي» لمراجعة الملخص', think: 'يفكر…',
+  tapMic: 'اضغط المايك وتكلّم', tapAnswer: 'دورك: اضغط المايك 🎤 وجاوب', tapMicCont: 'اضغط المايك عشان تكمّل كلامك', doneTalk: 'تمام! اضغط «لخّص كلامي» لمراجعة الملخص', think: 'يفكر…',
   greet: n => `أهلاً بك! كيف كانت تجربتك في «${n}»؟ حدّثني بحرية عمّا أعجبك وما لم يعجبك.`,
   fb1: 'حسناً، أكمل إن كان لديك المزيد، أو اضغط «لخّص كلامي».', fb2: 'حسناً، تفضّل بالمتابعة.',
   sayFirst: 'قل شيئاً أولاً 🙂', notSaid: '· لم يُذكر', of5: n => n + ' من 5', sendErr: 'تعذّر الإرسال: ', other: 'English', otherLang: 'en'
@@ -252,7 +254,7 @@ const T = {
   noSR: 'Your browser can’t record here. Use the 🎤 key on your phone’s keyboard instead.',
   listen: 'Listening… take your time. It sends after 7 seconds of silence.',
   denied: 'Microphone access was blocked. Allow it in your browser settings, or use your keyboard’s mic.',
-  tapMic: 'Tap the mic and speak', tapMicCont: 'Tap the mic to keep talking', doneTalk: 'Great! Tap “Summarize” to review your summary', think: 'Thinking…',
+  tapMic: 'Tap the mic and speak', tapAnswer: 'Your turn: tap the mic 🎤 to answer', tapMicCont: 'Tap the mic to keep talking', doneTalk: 'Great! Tap “Summarize” to review your summary', think: 'Thinking…',
   greet: n => `Hi! How was your experience at “${n}”? Tell me freely what you liked and what you didn’t.`,
   fb1: 'Okay, add more if you like, or tap “Summarize”.', fb2: 'Okay, go on.',
   sayFirst: 'Say something first 🙂', notSaid: '· not mentioned', of5: n => n + ' of 5', sendErr: 'Couldn’t send: ', other: 'العربية', otherLang: 'ar'
@@ -355,6 +357,8 @@ $('#ttsT').onclick = () => { speakOn = !speakOn; if (!speakOn) stopSpeaking(); u
 function stopSpeaking() { try { player.pause(); } catch (e) {} try { synth && synth.cancel(); } catch (e) {} }
 function playAudio(b64, then) {
  let done = false; const fin = () => { if (!done) { done = true; player.onended = player.onerror = null; then && then(); } };
+ let guard = setTimeout(fin, 30000);
+ player.onloadedmetadata = () => { if (isFinite(player.duration) && player.duration > 0) { clearTimeout(guard); guard = setTimeout(fin, player.duration * 1000 + 2500); } };
  player.onended = fin; player.onerror = fin;
  player.src = 'data:audio/mp3;base64,' + b64;
  vstate('speak', t('speaking'));
@@ -377,44 +381,51 @@ async function speak(text, then, audio) {
 /* ---------- speech recognition (hands-free: listens after each question, sends after 7 s of silence) ---------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const SILENCE_MS = 7000;
-let rec = null, lastUser = false, listening = false, wantListen = false, voiceMode = false, sendAfterStop = false, silenceT = null, finished = false;
+let rec = null, lastUser = false, listening = false, wantListen = false, voiceMode = false, sendAfterStop = false, silenceT = null, finished = false, restarts = 0, heard = false;
+function askTap() { $('#mic').classList.add('tap'); vstate('', t('tapAnswer')); }
 function micOff(msg) { $('#mic').classList.add('hide'); voiceMode = false; wantListen = false; vstate(); $('#micHint').textContent = msg || t('noSR'); }
 function setListen(on) {
- listening = on; $('#mic').classList.toggle('rec', on); $('#mic').setAttribute('aria-label', on ? t('micStop') : t('micAria'));
+ listening = on; $('#mic').classList.toggle('rec', on); if (on) $('#mic').classList.remove('tap'); $('#mic').setAttribute('aria-label', on ? t('micStop') : t('micAria'));
  if (on) vstate('listen', t('listen'));
 }
 function armSilence() { clearTimeout(silenceT); silenceT = setTimeout(() => { if (listening && $('#draft').value.trim()) { wantListen = false; sendAfterStop = true; try { rec.stop(); } catch (e) {} } }, SILENCE_MS); }
 function startListen(user) {
  if (!SR || listening || waiting || finished) return;
- lastUser = !!user; wantListen = true;
+ lastUser = !!user; wantListen = true; restarts = 0; heard = false;
  stopSpeaking();
- rec = new SR(); rec.lang = LANG === 'en' ? 'en-US' : 'ar-SA'; rec.interimResults = true; rec.continuous = true;
+ const r0 = rec = new SR(); rec.lang = LANG === 'en' ? 'en-US' : 'ar-SA'; rec.interimResults = true; rec.continuous = true;
  rec.onresult = ev => {
   let interim = '';
   for (let i = ev.resultIndex; i < ev.results.length; i++) { const r = ev.results[i]; if (r.isFinal) { const d = $('#draft'); d.value = (d.value ? d.value + ' ' : '') + r[0].transcript.trim(); } else interim += r[0].transcript; }
-  $('#live').textContent = interim; armSilence();
+  heard = true; restarts = 0; $('#live').textContent = interim; armSilence();
  };
  rec.onerror = ev => {
+  if (r0 !== rec) return;
   if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed' || ev.error === 'audio-capture') {
    wantListen = false;
+   // phones often refuse to open the mic without a tap: only treat it as blocked when the person tapped
    if (lastUser) micOff(t('denied'));
-   else vstate('', t('tapMic'));
   }
  };
  rec.onend = () => {
+  if (r0 !== rec) return;
   $('#live').textContent = '';
   if (sendAfterStop) { clearTimeout(silenceT); sendAfterStop = false; setListen(false); send(); return; }
-  // some browsers stop on their own before 7 s of silence: keep listening so the 7-second rule decides
-  if (wantListen) { try { rec.start(); return; } catch (e) {} }
-  clearTimeout(silenceT); setListen(false);
-  if (voiceMode && !waiting) vstate('', t('tapMicCont'));
+  // some browsers stop on their own before 7 s of silence: keep listening so the 7-second rule decides,
+  // but give up after a few empty restarts so the page never gets stuck
+  if (wantListen && restarts < 4) { restarts++; try { r0.start(); return; } catch (e) {} }
+  wantListen = false; clearTimeout(silenceT); setListen(false);
+  if ($('#draft').value.trim() && heard) { send(); return; }
+  if (voiceMode && !waiting && !finished) askTap();
  };
- try { rec.start(); setListen(true); } catch (e) { micOff(); }
+ try { rec.start(); setListen(true); } catch (e) { setListen(false); if (lastUser) micOff(); else askTap(); }
 }
+function dropRec() { if (!rec) return; const r = rec; rec = null; wantListen = false; clearTimeout(silenceT); try { r.onend = r.onerror = r.onresult = null; r.abort(); } catch (e) {} setListen(false); }
 $('#mic').onclick = () => {
  if (!SR || waiting) return;
- if (listening) { wantListen = false; sendAfterStop = true; try { rec.stop(); } catch (e) {} return; }
- voiceMode = true; finished = false; startListen(true);
+ if (listening && $('#draft').value.trim()) { wantListen = false; sendAfterStop = true; try { rec.stop(); } catch (e) {} return; }
+ // nothing heard yet (or the mic got stuck): start a fresh recording from this tap
+ dropRec(); unlockAudio(); voiceMode = true; finished = false; startListen(true);
 };
 
 /* ---------- conversation ---------- */
